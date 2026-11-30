@@ -257,7 +257,7 @@ async function pushCloud(){
 
 const save=()=>{pushCloud()};
 
-let tab='cal', cur=new Date(); let cv=S.cv||'month',tgScroll=7*96-8,editProd=null,recPick=null,recAcc=null,recSkip=0,recDate=null,recTime=null; const hidden=new Set(); let editing=null;
+let tab='cal', cur=new Date(); let cv=S.cv||'month',tgScroll=7*96-8,editProd=null,editName=null,recPick=null,recAcc=null,recSkip=0,recDate=null,recTime=null; const hidden=new Set(); let editing=null;
 
 const free=p=>Math.max(0,p.stock||0);
 const count=(pid,aid,st)=>S.posts.filter(x=>x.productId==pid&&(!aid||x.accountId==aid)&&(!st||x.status==st)).length;
@@ -278,6 +278,7 @@ function render(){
   $('#view').innerHTML={cal:vCal,prod:vProd,vid:vVid,acc:vAcc,sum:vSum}[tab]();
   document.querySelector('main').classList.toggle('wide',tab==='cal');
   const si=$('#stock-in');if(si){si.focus();si.select()}
+  const ni=$('#name-in');if(ni){ni.focus();ni.select()}
   const g=$('#tgb');if(g){g.scrollTop=tgScroll;g.onscroll=()=>{tgScroll=g.scrollTop}}
 }
 
@@ -354,7 +355,7 @@ function vProd(){
     <div class="row"><button class="p" type="button" data-act="addprod">Agregar producto</button></div></div>
   <h2>Mis productos (${S.products.length})</h2>
   ${S.products.length?'':'<div class="box mut">Aún no hay productos. Agrega el primero arriba.</div>'}
-  <div class="cards">${S.products.map(p=>{const f=free(p);return `<div class="box"><div class="bar" style="margin:0"><h2 style="margin:0">${esc(p.name)}</h2><button class="d" data-act="delprod" data-id="${p.id}" style="margin-left:auto">Eliminar</button></div>
+  <div class="cards">${S.products.map(p=>{const f=free(p);return `<div class="box"><div class="bar" style="margin:0">${editName==p.id?`<input type="text" id="name-in" value="${esc(p.name)}" aria-label="Nombre del producto" style="flex:1 1 180px;min-width:0"><div style="display:flex;gap:6px"><button class="p" type="button" data-act="savename" data-p="${p.id}">Guardar</button><button type="button" data-act="cancelname">Cancelar</button></div>`:`<h2 style="margin:0">${esc(p.name)}</h2><div style="margin-left:auto;display:flex;gap:6px"><button type="button" data-act="editname" data-p="${p.id}">Editar nombre</button><button class="d" data-act="delprod" data-id="${p.id}">Eliminar</button></div>`}</div>
     <div class="row" style="margin:6px 0">${editProd==p.id?`<input type="number" id="stock-in" min="0" value="${f}" style="width:110px" aria-label="Videos disponibles"><button class="p" type="button" data-act="savestock" data-p="${p.id}">Guardar</button><button type="button" data-act="cancelstock">Cancelar</button>`:`<span style="font-weight:700;${band(f)=='r'?'color:var(--warn)':''}">${f} ${f==1?'video disponible':'videos disponibles'}</span><button type="button" data-act="editstock" data-p="${p.id}">Editar</button>`}</div>
     <div class="mut">Publicado ${count(p.id,0,'done')} veces, programado ${count(p.id,0,'planned')}</div></div>`}).join('')}</div>`;
 }
@@ -421,7 +422,10 @@ const A={
   addprod:t=>{const f=t.closest('#addprod'),n=f.querySelector('[name=n]').value.trim();
     if(!n){toast('Escribe el nombre del producto');return}
     const v=Math.max(0,parseInt(f.querySelector('[name=t]').value)||0);S.products.push({id:uid(),name:n,stock:v});render();save();toast('Producto agregado con '+v+' videos')},
-  editstock:t=>{editProd=t.dataset.p;render()},
+  editstock:t=>{editProd=t.dataset.p;editName=null;render()},
+  editname:t=>{editName=t.dataset.p;editProd=null;render()},
+  cancelname:()=>{editName=null;render()},
+  savename:t=>{const v=$('#name-in').value.trim();if(!v){toast('Escribe el nombre del producto');return}prod(t.dataset.p).name=v;editName=null;render();save();toast('Nombre actualizado')},
   cancelstock:()=>{editProd=null;render()},
   savestock:t=>{const v=parseInt($('#stock-in').value);if(isNaN(v)||v<0){toast('Escribe cuántos videos tienes (0 o más)');return}prod(t.dataset.p).stock=v;editProd=null;render();save();toast('Número de videos actualizado')},
   addacc:t=>{const f=t.closest('#addacc'),n=f.querySelector('[name=n]').value.trim();
@@ -457,7 +461,7 @@ delacc:t=>ask('¿Eliminar la cuenta y sus publicaciones?',()=>{const aid=t.datas
 };
 
 document.addEventListener('click',e=>{const t=e.target.closest('[data-act]');if(t&&A[t.dataset.act])A[t.dataset.act](t)});
-document.addEventListener('keydown',e=>{if(e.key=='Enter'&&e.target.id=='stock-in'){$('[data-act=savestock]').click();return}if(e.key=='Escape'&&e.target.id=='stock-in'){A.cancelstock();return}if(e.key=='Enter'&&e.target.name=='n'){const b=e.target.closest('#addprod,#addacc')?.querySelector('button[data-act]');if(b)b.click()}});
+document.addEventListener('keydown',e=>{if(e.target.id=='name-in'){if(e.key=='Enter'){$('[data-act=savename]').click();return}if(e.key=='Escape'){A.cancelname();return}}if(e.key=='Enter'&&e.target.id=='stock-in'){$('[data-act=savestock]').click();return}if(e.key=='Escape'&&e.target.id=='stock-in'){A.cancelstock();return}if(e.key=='Enter'&&e.target.name=='n'){const b=e.target.closest('#addprod,#addacc')?.querySelector('button[data-act]');if(b)b.click()}});
 document.addEventListener('change',e=>{const i=e.target.id;if(i=='rec-acc')recAcc=e.target.value;else if(i=='rec-date')recDate=e.target.value;else if(i=='rec-time')recTime=e.target.value});
 
 $('#file').addEventListener('change',e=>{
