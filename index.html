@@ -24,6 +24,7 @@ button:hover{border-color:var(--acc)}
 button.p{background:var(--acc);border-color:var(--acc);color:#fff}
 @media (prefers-color-scheme:dark){button.p{color:#0b1416}}
 button.d{color:var(--warn)}
+.sm{padding:2px 9px;font-size:12px;border-radius:6px;line-height:1.5}
 button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
 input,select,textarea{border:1px solid var(--line);background:var(--paper);border-radius:8px;padding:6px 10px;max-width:100%}
 textarea{width:100%;min-height:70px}
@@ -355,8 +356,8 @@ function vProd(){
     <div class="row"><button class="p" type="button" data-act="addprod">Agregar producto</button></div></div>
   <h2>Mis productos (${S.products.length})</h2>
   ${S.products.length?'':'<div class="box mut">Aún no hay productos. Agrega el primero arriba.</div>'}
-  <div class="cards">${S.products.map(p=>{const f=free(p);return `<div class="box"><div class="bar" style="margin:0">${editName==p.id?`<input type="text" id="name-in" value="${esc(p.name)}" aria-label="Nombre del producto" style="flex:1 1 180px;min-width:0"><div style="display:flex;gap:6px"><button class="p" type="button" data-act="savename" data-p="${p.id}">Guardar</button><button type="button" data-act="cancelname">Cancelar</button></div>`:`<h2 style="margin:0">${esc(p.name)}</h2><div style="margin-left:auto;display:flex;gap:6px"><button type="button" data-act="editname" data-p="${p.id}">Editar nombre</button><button class="d" data-act="delprod" data-id="${p.id}">Eliminar</button></div>`}</div>
-    <div class="row" style="margin:6px 0">${editProd==p.id?`<input type="number" id="stock-in" min="0" value="${f}" style="width:110px" aria-label="Videos disponibles"><button class="p" type="button" data-act="savestock" data-p="${p.id}">Guardar</button><button type="button" data-act="cancelstock">Cancelar</button>`:`<span style="font-weight:700;${band(f)=='r'?'color:var(--warn)':''}">${f} ${f==1?'video disponible':'videos disponibles'}</span><button type="button" data-act="editstock" data-p="${p.id}">Editar</button>`}</div>
+  <div class="cards">${S.products.map(p=>{const f=free(p);return `<div class="box"><div class="bar" style="margin:0">${editName==p.id?`<input type="text" id="name-in" value="${esc(p.name)}" aria-label="Nombre del producto" style="flex:1 1 140px;min-width:0;padding:3px 8px"><div style="display:flex;gap:4px"><button class="p sm" type="button" data-act="savename" data-p="${p.id}">Guardar</button><button type="button" class="sm" data-act="cancelname">Cancelar</button></div>`:`<h2 style="margin:0">${esc(p.name)}</h2><div style="margin-left:auto;display:flex;gap:4px"><button type="button" class="sm" data-act="editname" data-p="${p.id}" title="Editar nombre" aria-label="Editar nombre">✎</button><button type="button" class="d sm" data-act="delprod" data-id="${p.id}" title="Eliminar producto" aria-label="Eliminar producto">✕</button></div>`}</div>
+    <div class="row" style="margin:4px 0">${editProd==p.id?`<input type="number" id="stock-in" min="0" value="${f}" style="width:90px;padding:3px 8px" aria-label="Videos disponibles"><button class="p sm" type="button" data-act="savestock" data-p="${p.id}">Guardar</button><button type="button" class="sm" data-act="cancelstock">Cancelar</button>`:`<span style="font-weight:700;${band(f)=='r'?'color:var(--warn)':''}">${f} ${f==1?'video disponible':'videos disponibles'}</span><button type="button" class="sm" data-act="editstock" data-p="${p.id}">Editar</button>`}</div>
     <div class="mut">Publicado ${count(p.id,0,'done')} veces, programado ${count(p.id,0,'planned')}</div></div>`}).join('')}</div>`;
 }
 
