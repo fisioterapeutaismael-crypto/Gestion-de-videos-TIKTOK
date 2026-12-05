@@ -313,10 +313,11 @@ function vCal(){
     body=`<div class="grid">${['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'].map(w=>`<div class="wd">${w}</div>`).join('')}${cells}</div>`;
     title=cap(cur.toLocaleDateString('es',{month:'long',year:'numeric'}));
   }else{
-    const st=cv=='day'?new Date(Y,M,D):new Date(Y,M,D-((new Date(Y,M,D).getDay()+6)%7));
-    const days=Array.from({length:cv=='day'?1:7},(_,i)=>new Date(st.getFullYear(),st.getMonth(),st.getDate()+i));
+    const st=cv=='day'?new Date(Y,M,D):cv=='4d'?new Date(Y,M,D-2):new Date(Y,M,D-((new Date(Y,M,D).getDay()+6)%7));
+    const len=cv=='day'?1:cv=='4d'?4:7;
+    const days=Array.from({length:len},(_,i)=>new Date(st.getFullYear(),st.getMonth(),st.getDate()+i));
     body=timeGrid(days,td,byTime);
-    title=cv=='day'?cap(cur.toLocaleDateString('es',{weekday:'long',day:'numeric',month:'long',year:'numeric'})):days[0].toLocaleDateString('es',{day:'numeric',month:'short'})+' – '+days[6].toLocaleDateString('es',{day:'numeric',month:'short',year:'numeric'});
+    title=cv=='day'?cap(cur.toLocaleDateString('es',{weekday:'long',day:'numeric',month:'long',year:'numeric'})):days[0].toLocaleDateString('es',{day:'numeric',month:'short'})+' – '+days[days.length-1].toLocaleDateString('es',{day:'numeric',month:'short',year:'numeric'});
   }
   return `<div class="rec-panel">${recBox()}</div>
   <div class="bar cal-top">
@@ -325,7 +326,7 @@ function vCal(){
     <button data-act="mon" data-d="-1" aria-label="Anterior">‹</button>
     <button data-act="mon" data-d="1" aria-label="Siguiente">›</button>
     <h2>${title}</h2>
-    <div class="seg">${[['day','Día'],['week','Semana'],['month','Mes']].map(v=>`<button data-act="cv" data-v="${v[0]}" class="${cv==v[0]?'on':''}">${v[1]}</button>`).join('')}</div>
+    <div class="seg">${[['day','Día'],['4d','4 días'],['week','Semana'],['month','Mes']].map(v=>`<button data-act="cv" data-v="${v[0]}" class="${cv==v[0]?'on':''}">${v[1]}</button>`).join('')}</div>
     <div class="filters">${S.accounts.map(a=>`<button class="${hidden.has(a.id)?'off':''}" data-act="filt" data-id="${a.id}"><span class="dot" style="--c:${a.color}"></span>${esc(a.name)}</button>`).join('')}</div>
   </div>
   ${body}
@@ -345,7 +346,7 @@ function timeGrid(days,td,byTime){
       const pl=ps.map(x=>{let top=mins(x.time||'09:00')/60*HH;if(top<prev+HH/2)top=prev+HH/2;prev=top;return {x,top}});
       h+='<div class="lane">'+Array.from({length:24},(_,i)=>`<div class="slot" data-act="new" data-date="${k}" data-time="${String(i).padStart(2,'0')}:00" data-acc="${a.id}"></div>`).join('');
       pl.forEach(o=>{const x=o.x,t=x.time||'09:00',nm=prod(x.productId)?.name||'?';
-        h+=`<span class="ev ${x.status}" data-act="edit" data-id="${x.id}" title="${esc(t+' '+nm+' ('+a.name+')')}" style="--c:${a.color};top:${o.top}px">${n==1?`<b>${esc(t)}</b> `:''}${esc(nm)}</span>`});
+        h+=`<span class="ev ${x.status}" data-act="edit" data-id="${x.id}" title="${esc(t+' '+nm+' ('+a.name+')')}" style="--c:${a.color};top:${o.top}px">${n<=4?`<b>${esc(t)}</b> `:''}${esc(nm)}</span>`});
       h+='</div>';
     });
     if(k==td)h+=`<div class="now" style="top:${(now.getHours()+now.getMinutes()/60)*HH}px"></div>`;
@@ -468,7 +469,7 @@ const A={
   cyes:()=>{$('#cdlg').close();ask.fn&&ask.fn()},
   cno:()=>$('#cdlg').close(),
   tab:t=>{tab=t.dataset.t;render()},
-  mon:t=>{const d=+t.dataset.d,y=cur.getFullYear(),m=cur.getMonth();if(!d)cur=new Date();else if(cv=='month')cur=new Date(y,m+d,1);else cur=new Date(y,m,cur.getDate()+d*(cv=='week'?7:1));render()},
+  mon:t=>{const d=+t.dataset.d,y=cur.getFullYear(),m=cur.getMonth();if(!d)cur=new Date();else if(cv=='month')cur=new Date(y,m+d,1);else cur=new Date(y,m,cur.getDate()+d*(cv=='week'?7:cv=='4d'?4:1));render()},
   cv:t=>{cv=t.dataset.v;S.cv=cv;render();save()},
   goday:t=>{const q=t.dataset.date.split('-').map(Number);cur=new Date(q[0],q[1]-1,q[2]);cv='day';S.cv='day';render();save()},
   filt:t=>{const i=t.dataset.id;hidden.has(i)?hidden.delete(i):hidden.add(i);render()},
