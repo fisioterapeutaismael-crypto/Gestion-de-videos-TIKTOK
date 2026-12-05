@@ -327,7 +327,6 @@ function vCal(){
   }
   return `<div class="rec-panel">${recBox()}</div>
   <div class="bar cal-top">
-    <button class="p" data-act="new" data-date="${td}">+ Crear</button>
     <button data-act="mon" data-d="0">Hoy</button>
     <button data-act="mon" data-d="-1" aria-label="Anterior">‹</button>
     <button data-act="mon" data-d="1" aria-label="Siguiente">›</button>
@@ -640,4 +639,9 @@ render();
 })();
 </script>
 </body>
-</html>
+</html>'''
+
+with open("index_sin_boton_crear.txt", "w", encoding="utf-8") as f:
+    f.write(html_code)
+
+print("Saved successfully")
