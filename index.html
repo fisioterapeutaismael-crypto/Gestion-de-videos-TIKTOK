@@ -33,6 +33,9 @@ textarea{width:100%;min-height:70px}
 nav{display:flex;gap:4px;margin:0 0 12px;flex-wrap:wrap}
 nav button{border:0;background:none;padding:8px 14px;border-radius:8px;color:var(--mut)}
 nav button.on{background:var(--card);color:var(--ink);font-weight:700;box-shadow:inset 0 -2px 0 var(--acc)}
+.ptabs{display:flex;gap:4px;margin:0 0 10px;flex-wrap:wrap}
+.ptabs button{border:0;background:none;padding:8px 14px;border-radius:8px;color:var(--mut);font-size:16px;font-weight:700}
+.ptabs button.on{background:var(--card);color:var(--ink);box-shadow:inset 0 -2px 0 var(--acc)}
 .alert{background:var(--warnbg);color:var(--warn);border:1px solid var(--warn);border-radius:10px;padding:10px 14px;margin-bottom:14px}
 .alert b{font-weight:700}
 .sug{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px;margin-bottom:16px}
@@ -278,7 +281,7 @@ async function pushCloud(){
 
 const save=()=>{pushCloud()};
 
-let tab='cal', cur=new Date(); let cv=S.cv||'month',editProd=null,editName=null,recPick=null,recAcc=null,recSkip=0,recDate=null,recTime=null; const hidden=new Set(); let editing=null;
+let tab='cal', cur=new Date(); let cv=S.cv||'month',prodTab='all',editProd=null,editName=null,recPick=null,recAcc=null,recSkip=0,recDate=null,recTime=null; const hidden=new Set(); let editing=null;
 
 const free=p=>Math.max(0,p.stock||0);
 const count=(pid,aid,st)=>S.posts.filter(x=>x.productId==pid&&(!aid||x.accountId==aid)&&(!st||x.status==st)).length;
@@ -327,6 +330,7 @@ function vCal(){
   }
   return `<div class="rec-panel">${recBox()}</div>
   <div class="bar cal-top">
+    <button class="p" data-act="new" data-date="${td}">+ Crear</button>
     <button data-act="mon" data-d="0">Hoy</button>
     <button data-act="mon" data-d="-1" aria-label="Anterior">‹</button>
     <button data-act="mon" data-d="1" aria-label="Siguiente">›</button>
@@ -398,13 +402,14 @@ function recBox(){
 }
 
 function vProd(){
+  const offN=S.products.filter(p=>p.off).length,list=prodTab==='off'?S.products.filter(p=>p.off):S.products;
   return `${recBox()}<div class="box" id="addprod" style="margin-bottom:14px"><h2>Nuevo producto</h2>
     <input name="n" placeholder="Nombre del producto" style="width:100%">
     <label>¿Cuántos videos tienes ya grabados de este producto?<input type="number" name="t" min="0" value="0" inputmode="numeric" style="max-width:160px"></label>
     <div class="row"><button class="p" type="button" data-act="addprod">Agregar producto</button></div></div>
-  <h2>Mis productos (${S.products.length})</h2>
-  ${S.products.length?'':'<div class="box mut">Aún no hay productos. Agrega el primero arriba.</div>'}
-  <div class="cards">${S.products.map(p=>{const f=free(p);return `<div class="box"${p.off?' style="border-style:dashed"':''}><div class="bar" style="margin:0">${editName==p.id?`<input type="text" id="name-in" value="${esc(p.name)}" aria-label="Nombre del producto" style="flex:1 1 140px;min-width:0;padding:3px 8px"><div style="display:flex;gap:4px"><button class="p sm" type="button" data-act="savename" data-p="${p.id}">Guardar</button><button type="button" class="sm" data-act="cancelname">Cancelar</button></div>`:`<h2 style="margin:0">${esc(p.name)}</h2><div style="margin-left:auto;display:flex;gap:4px"><button type="button" class="sm" data-act="editname" data-p="${p.id}" title="Editar nombre" aria-label="Editar nombre">✎</button><button type="button" class="d sm" data-act="delprod" data-id="${p.id}" title="Eliminar producto" aria-label="Eliminar producto">✕</button></div>`}</div>
+  <div class="ptabs"><button type="button" data-act="ptab" data-v="all" class="${prodTab==='off'?'':'on'}">Mis productos (${S.products.length})</button><button type="button" data-act="ptab" data-v="off" class="${prodTab==='off'?'on':''}">Productos no disponibles (${offN})</button></div>
+  ${list.length?'':(prodTab==='off'?'<div class="box mut">No tienes productos marcados como no disponibles. Los marcas con el botón “No disponible” de Siguiente a publicar.</div>':'<div class="box mut">Aún no hay productos. Agrega el primero arriba.</div>')}
+  <div class="cards">${list.map(p=>{const f=free(p);return `<div class="box"${p.off?' style="border-style:dashed"':''}><div class="bar" style="margin:0">${editName==p.id?`<input type="text" id="name-in" value="${esc(p.name)}" aria-label="Nombre del producto" style="flex:1 1 140px;min-width:0;padding:3px 8px"><div style="display:flex;gap:4px"><button class="p sm" type="button" data-act="savename" data-p="${p.id}">Guardar</button><button type="button" class="sm" data-act="cancelname">Cancelar</button></div>`:`<h2 style="margin:0">${esc(p.name)}</h2><div style="margin-left:auto;display:flex;gap:4px"><button type="button" class="sm" data-act="editname" data-p="${p.id}" title="Editar nombre" aria-label="Editar nombre">✎</button><button type="button" class="d sm" data-act="delprod" data-id="${p.id}" title="Eliminar producto" aria-label="Eliminar producto">✕</button></div>`}</div>
     ${p.off?`<div class="row" style="margin:4px 0"><span class="tag-off">No disponible</span><button type="button" class="p sm" data-act="enableprod" data-p="${p.id}">Habilitar</button></div>`:''}<div class="row" style="margin:4px 0">${editProd==p.id?`<input type="number" id="stock-in" min="0" value="${f}" style="width:90px;padding:3px 8px" aria-label="Videos disponibles"><button class="p sm" type="button" data-act="savestock" data-p="${p.id}">Guardar</button><button type="button" class="sm" data-act="cancelstock">Cancelar</button>`:`<span style="font-weight:700;${band(f)=='r'?'color:var(--warn)':''}">${f} ${f==1?'video disponible':'videos disponibles'}</span><button type="button" class="sm" data-act="editstock" data-p="${p.id}">Editar</button>`}</div>
     <div class="mut">Publicado ${count(p.id,0,'done')} veces, programado ${count(p.id,0,'planned')}</div></div>`}).join('')}</div>`;
 }
@@ -472,6 +477,7 @@ const A={
     if(!n){toast('Escribe el nombre del producto');return}
     const v=Math.max(0,parseInt(f.querySelector('[name=t]').value)||0);S.products.push({id:uid(),name:n,stock:v});render();save();toast('Producto agregado con '+v+' videos')},
   editstock:t=>{editProd=t.dataset.p;editName=null;render()},
+  ptab:t=>{prodTab=t.dataset.v;editProd=null;editName=null;render()},
   editname:t=>{editName=t.dataset.p;editProd=null;render()},
   cancelname:()=>{editName=null;render()},
   savename:t=>{const v=$('#name-in').value.trim();if(!v){toast('Escribe el nombre del producto');return}prod(t.dataset.p).name=v;editName=null;render();save();toast('Nombre actualizado')},
@@ -639,4 +645,4 @@ render();
 })();
 </script>
 </body>
-</html>'''
+</html>
