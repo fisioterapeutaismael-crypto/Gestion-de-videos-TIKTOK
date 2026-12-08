@@ -241,9 +241,19 @@ function setSyncUI(state,text){
 
 function saveLocal(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 
+let pendingPush=0;
+const pickNewer=(curItem,incItem)=>{
+  if(!curItem)return incItem;
+  if(!incItem)return curItem;
+  const ct=Number(curItem.updatedAt)||0,it=Number(incItem.updatedAt)||0;
+  if(ct!==it)return it>ct?{...curItem,...incItem}:{...incItem,...curItem};
+  return {...curItem,...incItem};
+};
+
 async function pushCloud(){
   saveLocal();
   if(applyingRemote)return;
+  pendingPush++;
   setSyncUI('','Guardando...');
   try{
     const snap=await getDoc(cloudDoc);
@@ -256,7 +266,7 @@ async function pushCloud(){
     const byId=(a=[],b=[])=>{
       const m=new Map();
       (Array.isArray(a)?a:[]).forEach(x=>{if(x&&x.id!=null&&!deletedSet.has(x.id))m.set(x.id,x);});
-      (Array.isArray(b)?b:[]).forEach(x=>{if(x&&x.id!=null&&!deletedSet.has(x.id))m.set(x.id,{...(m.get(x.id)||{}),...x});});
+      (Array.isArray(b)?b:[]).forEach(x=>{if(x&&x.id!=null&&!deletedSet.has(x.id))m.set(x.id,pickNewer(m.get(x.id),x));});
       return [...m.values()];
     };
     const merged={
@@ -270,12 +280,14 @@ async function pushCloud(){
     S=Object.assign({accounts:[],products:[],posts:[],thr:3},merged);
     norm();
     saveLocal();
-    await setDoc(cloudDoc,JSON.parse(JSON.stringify(S)),{merge:true});
+    await setDoc(cloudDoc,JSON.parse(JSON.stringify(S)));
     cloudErr='';
     setSyncUI('ok','Sincronizado');
   }catch(e){
     cloudErr=e.message||String(e);
     setSyncUI('err','Error de nube');
+  }finally{
+    pendingPush=Math.max(0,pendingPush-1);
   }
 }
 
@@ -464,30 +476,30 @@ const A={
     if(!d.date||!d.accountId||!d.productId){toast('Completa fecha, cuenta y producto');return}
     const np=prod(d.productId),sinVideos='Ese producto no tiene videos disponibles. Edita su número en Productos.';
     if(editing){
-      if(editing.productId!=d.productId){if(np.stock<=0){toast(sinVideos);return}const op=prod(editing.productId);if(op)op.stock++;np.stock--}
-      Object.assign(editing,d);
+      if(editing.productId!=d.productId){if(np.stock<=0){toast(sinVideos);return}const op=prod(editing.productId);if(op){op.stock++;op.updatedAt=Date.now()}np.stock--;np.updatedAt=Date.now()}
+      Object.assign(editing,d,{updatedAt:Date.now()});
     }else{
       if(np.stock<=0){toast(sinVideos);return}
-      np.stock--;S.posts.push(Object.assign({id:uid()},d));
+      np.stock--;np.updatedAt=Date.now();S.posts.push(Object.assign({id:uid(),updatedAt:Date.now()},d));
     }
     S.lastAcc=d.accountId;recPick=null;recSkip=0;
     $('#dlg').close();render();save();toast('Guardada. Quedan '+np.stock+' '+(np.stock==1?'video disponible':'videos disponibles')+' de '+np.name)
   },
   addprod:t=>{const f=t.closest('#addprod'),n=f.querySelector('[name=n]').value.trim();
     if(!n){toast('Escribe el nombre del producto');return}
-    const v=Math.max(0,parseInt(f.querySelector('[name=t]').value)||0);S.products.push({id:uid(),name:n,stock:v});render();save();toast('Producto agregado con '+v+' videos')},
+    const v=Math.max(0,parseInt(f.querySelector('[name=t]').value)||0);S.products.push({id:uid(),name:n,stock:v,off:false,updatedAt:Date.now()});render();save();toast('Producto agregado con '+v+' videos')},
   editstock:t=>{editProd=t.dataset.p;editName=null;render()},
   ptab:t=>{prodTab=t.dataset.v;editProd=null;editName=null;render()},
   editname:t=>{editName=t.dataset.p;editProd=null;render()},
   cancelname:()=>{editName=null;render()},
-  savename:t=>{const v=$('#name-in').value.trim();if(!v){toast('Escribe el nombre del producto');return}prod(t.dataset.p).name=v;editName=null;render();save();toast('Nombre actualizado')},
+  savename:t=>{const v=$('#name-in').value.trim();if(!v){toast('Escribe el nombre del producto');return}Object.assign(prod(t.dataset.p),{name:v,updatedAt:Date.now()});editName=null;render();save();toast('Nombre actualizado')},
   cancelstock:()=>{editProd=null;render()},
-  savestock:t=>{const v=parseInt($('#stock-in').value);if(isNaN(v)||v<0){toast('Escribe cuántos videos tienes (0 o más)');return}prod(t.dataset.p).stock=v;editProd=null;render();save();toast('Número de videos actualizado')},
+  savestock:t=>{const v=parseInt($('#stock-in').value);if(isNaN(v)||v<0){toast('Escribe cuántos videos tienes (0 o más)');return}Object.assign(prod(t.dataset.p),{stock:v,updatedAt:Date.now()});editProd=null;render();save();toast('Número de videos actualizado')},
   addacc:t=>{const f=t.closest('#addacc'),n=f.querySelector('[name=n]').value.trim();
     if(!n){toast('Escribe el nombre de la cuenta');return}
-    S.accounts.push({id:uid(),name:n,color:f.querySelector('[name=c]').value});render();save();toast('Cuenta agregada')},
-  recoff:()=>{const tg=(recPick&&prod(recPick))||curSug();if(!tg)return;tg.off=true;if(recPick===tg.id)recPick=null;render();save();toast('«'+tg.name+'» quedó como no disponible. Lo habilitas en Productos.')},
-  enableprod:t=>{const p=prod(t.dataset.p);if(!p)return;p.off=false;render();save();toast('«'+p.name+'» habilitado de nuevo')},
+    S.accounts.push({id:uid(),name:n,color:f.querySelector('[name=c]').value,updatedAt:Date.now()});render();save();toast('Cuenta agregada')},
+  recoff:()=>{const tg=(recPick&&prod(recPick))||curSug();if(!tg)return;tg.off=true;tg.updatedAt=Date.now();if(recPick===tg.id)recPick=null;render();save();toast('«'+tg.name+'» quedó como no disponible. Lo habilitas en Productos.')},
+  enableprod:t=>{const p=prod(t.dataset.p);if(!p)return;p.off=false;p.updatedAt=Date.now();render();save();toast('«'+p.name+'» habilitado de nuevo')},
   recpick:t=>{const p=prod(t.dataset.id);if(!p)return;if(p.off){toast('Ese producto está marcado como no disponible. Habilítalo en Productos.');return}if(free(p)<=0){toast('Ese producto no tiene videos disponibles');return}recPick=p.id;render()},
   recnext:()=>{const n=suggest().length;recPick=null;recSkip=n?(recSkip+1)%n:0;render()},
   recgo:()=>{
@@ -496,7 +508,7 @@ const A={
     if(!ac){toast('Primero crea una cuenta');return}
     if(!date||!time){toast('Elige la fecha y la hora');return}
     if(tg.stock<=0){toast('Ese producto no tiene videos disponibles. Edita su número en Productos.');return}
-    tg.stock--;S.posts.push({id:uid(),date,time,accountId:ac,productId:tg.id,status:'planned'});
+    tg.stock--;tg.updatedAt=Date.now();S.posts.push({id:uid(),date,time,accountId:ac,productId:tg.id,status:'planned',updatedAt:Date.now()});
     S.lastAcc=ac;recPick=null;recSkip=0;
     render();save();toast('Programada: '+tg.name+', '+fmt(date)+' '+time+'. Quedan '+tg.stock+(tg.stock==1?' video':' videos'));
   },
@@ -510,9 +522,9 @@ const A={
   new:t=>openPost(null,t.dataset.date,t.dataset.acc,t.dataset.prod,t.dataset.time),
   edit:t=>openPost(S.posts.find(x=>x.id==t.dataset.id)),
   close:()=>$('#dlg').close(),
-  delpost:()=>{const e=editing;if(e)ask('¿Eliminar esta publicación? Se te devuelve un video.',()=>{const pr=prod(e.productId);if(pr)pr.stock++;S.deletedIds=Array.from(new Set([...(S.deletedIds||[]),e.id]));S.posts=S.posts.filter(x=>x.id!==e.id);save();});},
+  delpost:()=>{const e=editing;if(e)ask('¿Eliminar esta publicación? Se te devuelve un video.',()=>{const pr=prod(e.productId);if(pr){pr.stock++;pr.updatedAt=Date.now()}S.deletedIds=Array.from(new Set([...(S.deletedIds||[]),e.id]));S.posts=S.posts.filter(x=>x.id!==e.id);save();});},
   delprod:t=>ask('¿Eliminar el producto y sus publicaciones?',()=>{const pid=t.dataset.id;const delP=S.posts.filter(x=>x.productId===pid).map(x=>x.id);S.deletedIds=Array.from(new Set([...(S.deletedIds||[]),pid,...delP]));S.products=S.products.filter(p=>p.id!==pid);S.posts=S.posts.filter(x=>x.productId!==pid);save();}),
-  delacc:t=>ask('¿Eliminar la cuenta y sus publicaciones?',()=>{const aid=t.dataset.id;S.posts.filter(x=>x.accountId===aid&&x.status==='planned').forEach(x=>{const pr=prod(x.productId);if(pr)pr.stock++;});const delP=S.posts.filter(x=>x.accountId===aid).map(x=>x.id);S.deletedIds=Array.from(new Set([...(S.deletedIds||[]),aid,...delP]));S.accounts=S.accounts.filter(a=>a.id!==aid);S.posts=S.posts.filter(x=>x.accountId!==aid);save();}),
+  delacc:t=>ask('¿Eliminar la cuenta y sus publicaciones?',()=>{const aid=t.dataset.id;S.posts.filter(x=>x.accountId===aid&&x.status==='planned').forEach(x=>{const pr=prod(x.productId);if(pr){pr.stock++;pr.updatedAt=Date.now()}});const delP=S.posts.filter(x=>x.accountId===aid).map(x=>x.id);S.deletedIds=Array.from(new Set([...(S.deletedIds||[]),aid,...delP]));S.accounts=S.accounts.filter(a=>a.id!==aid);S.posts=S.posts.filter(x=>x.accountId!==aid);save();}),
   export:()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(S,null,1)],{type:'application/json'}));a.download='publicaciones-'+ymd(new Date())+'.json';a.click()},
   import:()=>$('#file').click()
 };
@@ -564,7 +576,7 @@ document.addEventListener('keydown',e=>{
 let needRender=false;
 function autoPublish(){
   const now=Date.now(),hechas=[];
-  S.posts.forEach(x=>{if(x.status=='planned'&&new Date(x.date+'T'+(x.time||'00:00')).getTime()<=now){x.status='done';hechas.push(x)}});
+  S.posts.forEach(x=>{if(x.status=='planned'&&new Date(x.date+'T'+(x.time||'00:00')).getTime()<=now){x.status='done';x.updatedAt=Date.now();hechas.push(x)}});
   if(hechas.length){saveLocal();if(cloudReady)pushCloud();needRender=true;toast(hechas.length==1?'Se publicó: '+(prod(hechas[0].productId)?.name||'publicación'):hechas.length+' publicaciones pasaron a Publicada')}
   const ae=document.activeElement,busy=$('#dlg').open||$('#cdlg').open||(ae&&/^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName));
   if(needRender&&!busy){needRender=false;render()}
@@ -575,6 +587,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden)autoPublis
 onSnapshot(cloudDoc, snap => {
   cloudReady=true;
   cloudErr='';
+  if(pendingPush>0)return;
   if(snap.exists()){
     const remote=snap.data();
     if(remote && Array.isArray(remote.products) && Array.isArray(remote.accounts) && Array.isArray(remote.posts)){
@@ -587,7 +600,7 @@ onSnapshot(cloudDoc, snap => {
       const mergeArr=(localArr=[],remArr=[])=>{
         const map=new Map();
         (Array.isArray(localArr)?localArr:[]).forEach(item=>{if(item&&item.id!=null&&!deletedSet.has(item.id))map.set(item.id,item);});
-        (Array.isArray(remArr)?remArr:[]).forEach(item=>{if(item&&item.id!=null&&!deletedSet.has(item.id))map.set(item.id,{...(map.get(item.id)||{}),...item});});
+        (Array.isArray(remArr)?remArr:[]).forEach(item=>{if(item&&item.id!=null&&!deletedSet.has(item.id))map.set(item.id,pickNewer(map.get(item.id),item));});
         return [...map.values()];
       };
       S=Object.assign({accounts:[],products:[],posts:[],deletedIds:[],thr:3},S,remote,{
