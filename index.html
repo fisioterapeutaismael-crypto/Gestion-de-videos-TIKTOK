@@ -293,7 +293,7 @@ async function pushCloud(){
 
 const save=()=>{pushCloud()};
 
-let tab='cal', cur=new Date(); let cv=S.cv||'month',prodTab='all',editProd=null,editName=null,recPick=null,recAcc=null,recSkip=0,recDate=null,recTime=null; const hidden=new Set(); let editing=null;
+let tab='cal', cur=new Date(); let cv=S.cv||'month',prodTab='all',editProd=null,editName=null,editAcc=null,recPick=null,recAcc=null,recSkip=0,recDate=null,recTime=null; const hidden=new Set(); let editing=null;
 
 const free=p=>Math.max(0,p.stock||0);
 const count=(pid,aid,st)=>S.posts.filter(x=>x.productId==pid&&(!aid||x.accountId==aid)&&(!st||x.status==st)).length;
@@ -315,6 +315,7 @@ function render(){
   document.querySelector('main').classList.toggle('wide',tab==='cal');
   const si=$('#stock-in');if(si){si.focus();si.select()}
   const ni=$('#name-in');if(ni){ni.focus();ni.select()}
+  const ai=$('#acc-name-in');if(ai){ai.focus();ai.select()}
 }
 
 function vCal(){
@@ -445,7 +446,7 @@ function vAcc(){
   return `<div class="box" id="addacc" style="margin-bottom:14px"><h2>Nueva cuenta</h2><div class="row"><input name="n" placeholder="Nombre de la cuenta"><input type="color" name="c" value="${COLORS[S.accounts.length%COLORS.length]}" aria-label="Color" style="width:50px;padding:2px"><button class="p" type="button" data-act="addacc">Agregar cuenta</button></div></div>
   <h2>Mis cuentas (${S.accounts.length})</h2>
   ${S.accounts.length?'':'<div class="box mut" style="margin-bottom:14px">Aún no hay cuentas.</div>'}
-  <div class="cards">${S.accounts.map(a=>`<div class="box"><span class="dot" style="--c:${a.color}"></span><b>${esc(a.name)}</b><div class="mut">${S.posts.filter(x=>x.accountId==a.id&&x.status=='done').length} publicadas, ${S.posts.filter(x=>x.accountId==a.id&&x.status=='planned').length} programadas</div><div class="row"><button class="d" data-act="delacc" data-id="${a.id}">Eliminar</button></div></div>`).join('')}</div>`;
+  <div class="cards">${S.accounts.map(a=>`<div class="box">${editAcc==a.id?`<div class="bar" style="margin:0"><span class="dot" style="--c:${a.color};flex:0 0 auto"></span><input type="text" id="acc-name-in" value="${esc(a.name)}" aria-label="Nombre de la cuenta" style="flex:1 1 140px;min-width:0;padding:3px 8px"><div style="display:flex;gap:4px"><button class="p sm" type="button" data-act="saveaccname" data-a="${a.id}">Guardar</button><button type="button" class="sm" data-act="cancelaccname">Cancelar</button></div></div>`:`<div class="bar" style="margin:0"><div style="display:flex;align-items:center;min-width:0"><span class="dot" style="--c:${a.color};flex:0 0 auto"></span><b>${esc(a.name)}</b></div><button type="button" class="sm" data-act="editaccname" data-a="${a.id}" title="Editar nombre" aria-label="Editar nombre" style="margin-left:auto">✎</button></div>`}<div class="mut" style="margin-top:4px">${S.posts.filter(x=>x.accountId==a.id&&x.status=='done').length} publicadas, ${S.posts.filter(x=>x.accountId==a.id&&x.status=='planned').length} programadas</div><div class="row"><button class="d" data-act="delacc" data-id="${a.id}">Eliminar</button></div></div>`).join('')}</div>`;
 }
 
 function vSum(){
@@ -498,6 +499,9 @@ const A={
   addacc:t=>{const f=t.closest('#addacc'),n=f.querySelector('[name=n]').value.trim();
     if(!n){toast('Escribe el nombre de la cuenta');return}
     S.accounts.push({id:uid(),name:n,color:f.querySelector('[name=c]').value,updatedAt:Date.now()});render();save();toast('Cuenta agregada')},
+  editaccname:t=>{editAcc=t.dataset.a;render()},
+  cancelaccname:()=>{editAcc=null;render()},
+  saveaccname:t=>{const v=$('#acc-name-in').value.trim();if(!v){toast('Escribe el nombre de la cuenta');return}const a=acc(t.dataset.a);if(!a)return;Object.assign(a,{name:v,updatedAt:Date.now()});editAcc=null;render();save();toast('Nombre de cuenta actualizado')},
   recoff:()=>{const tg=(recPick&&prod(recPick))||curSug();if(!tg)return;tg.off=true;tg.updatedAt=Date.now();if(recPick===tg.id)recPick=null;render();save();toast('«'+tg.name+'» quedó como no disponible. Lo habilitas en Productos.')},
   enableprod:t=>{const p=prod(t.dataset.p);if(!p)return;p.off=false;p.updatedAt=Date.now();render();save();toast('«'+p.name+'» habilitado de nuevo')},
   recpick:t=>{const p=prod(t.dataset.id);if(!p)return;if(p.off){toast('Ese producto está marcado como no disponible. Habilítalo en Productos.');return}if(free(p)<=0){toast('Ese producto no tiene videos disponibles');return}recPick=p.id;render()},
@@ -530,7 +534,7 @@ const A={
 };
 
 document.addEventListener('click',e=>{const t=e.target.closest('[data-act]');if(t&&A[t.dataset.act])A[t.dataset.act](t)});
-document.addEventListener('keydown',e=>{if(e.target.id=='name-in'){if(e.key=='Enter'){$('[data-act=savename]').click();return}if(e.key=='Escape'){A.cancelname();return}}if(e.key=='Enter'&&e.target.id=='stock-in'){$('[data-act=savestock]').click();return}if(e.key=='Escape'&&e.target.id=='stock-in'){A.cancelstock();return}if(e.key=='Enter'&&e.target.name=='n'){const b=e.target.closest('#addprod,#addacc')?.querySelector('button[data-act]');if(b)b.click()}});
+document.addEventListener('keydown',e=>{if(e.target.id=='name-in'){if(e.key=='Enter'){$('[data-act=savename]').click();return}if(e.key=='Escape'){A.cancelname();return}}if(e.target.id=='acc-name-in'){if(e.key=='Enter'){$('[data-act=saveaccname]').click();return}if(e.key=='Escape'){A.cancelaccname();return}}if(e.key=='Enter'&&e.target.id=='stock-in'){$('[data-act=savestock]').click();return}if(e.key=='Escape'&&e.target.id=='stock-in'){A.cancelstock();return}if(e.key=='Enter'&&e.target.name=='n'){const b=e.target.closest('#addprod,#addacc')?.querySelector('button[data-act]');if(b)b.click()}});
 document.addEventListener('change',e=>{const i=e.target.id;if(i=='rec-acc')recAcc=e.target.value;else if(i=='rec-date')recDate=e.target.value;else if(i=='rec-time')recTime=e.target.value});
 
 $('#file').addEventListener('change',e=>{
