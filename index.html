@@ -150,12 +150,22 @@ label>*{display:block;width:100%;margin-top:3px;color:var(--ink)}
 </style>
 </head>
 <body>
+<div id="login" style="position:fixed;inset:0;z-index:100;display:flex;align-items:center;justify-content:center;background:Canvas;color:CanvasText;color-scheme:light dark">
+  <div style="width:min(300px,85vw);display:grid;gap:10px">
+    <h2>Gestor de publicaciones</h2>
+    <input id="l-user" placeholder="Usuario" aria-label="Usuario" autocomplete="username" autocapitalize="none">
+    <input id="l-pass" type="password" placeholder="Contraseña" aria-label="Contraseña" autocomplete="current-password">
+    <button class="p" type="button" id="l-go">Entrar</button>
+    <p id="l-err" role="alert"></p>
+  </div>
+</div>
 <header>
   <div class="h-left">
     <h1>Gestor de publicaciones</h1>
     <span id="sync-status" class="sync">Conectando...</span>
   </div>
   <div class="row" style="margin:0">
+    <button id="l-out" type="button">Cerrar sesión</button>
     <button data-act="export">Guardar copia</button>
     <button data-act="import">Cargar copia</button>
     <input type="file" id="file" accept=".json" hidden>
@@ -174,6 +184,7 @@ label>*{display:block;width:100%;margin-top:3px;color:var(--ink)}
     <label>Hora<input type="time" id="f-time"></label>
     <label>Cuenta<select id="f-acc"></select></label>
     <label>Producto<select id="f-prod"></select></label>
+    <a id="f-link" target="_blank" rel="noopener" hidden>Abrir link con stock</a>
     <label>Estado<select id="f-st"><option value="planned">Programada</option><option value="done">Publicada</option></select></label>
     <div class="row" style="margin-top:16px">
       <button type="button" class="p" data-act="savepost">Guardar</button>
@@ -188,6 +199,8 @@ label>*{display:block;width:100%;margin-top:3px;color:var(--ink)}
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
 import { getFirestore, doc, getDoc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyAX8QQnPt8PSGmPNEHelVOTvhgPrv-VETg",
@@ -301,9 +314,66 @@ const last=(pid,aid)=>S.posts.filter(x=>x.productId==pid&&x.accountId==aid&&x.st
 const lastDT=pid=>S.posts.filter(x=>x.productId==pid).map(x=>x.date+' '+(x.time||'00:00')).sort().pop()||'';
 const curSug=()=>{const l=suggest();return l.length?l[recSkip%l.length].p:null};
 function suggest(){
-  return S.products.filter(p=>free(p)>0&&!p.off).map(p=>({p,l:lastDT(p.id),n:count(p.id)})).sort((a,b)=>a.l.localeCompare(b.l)||a.n-b.n);
+  return S.products.filter(p=>free(p)>0&&!gone(p)).map(p=>({p,l:lastDT(p.id),n:count(p.id)})).sort((a,b)=>a.l.localeCompare(b.l)||a.n-b.n);
 }
 const fmt=d=>d?new Date(d+'T00:00').toLocaleDateString('es',{day:'numeric',month:'short'}):'';
+
+const HORAS=[0,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23];
+const INICIO='2026-12-23', pickDays=new Set();
+const gone=p=>p.off||!!(p.links&&p.links.length&&p.links.every(l=>l.out));
+const link=p=>(p.links||[]).find(l=>!l.out);
+const baseDe=a=>a.base??(/ñeco/i.test(a.name)?20:14);
+const meta=(a,d)=>Math.max(0,Math.min(20,baseDe(a)+Math.round((Date.parse(d)-Date.parse(a.from||INICIO))/864e5)));
+const candidato=(aid,d)=>suggest().find(c=>!S.posts.some(x=>x.productId==c.p.id&&x.accountId==aid&&x.date==d))?.p;
+
+function programar(){
+  if(!pickDays.size){toast('Marca al menos un día');return}
+  let n=0;const faltan=[];
+  [...pickDays].sort().forEach(d=>S.accounts.forEach(a=>{
+    const m=meta(a,d);if(!m)return;
+    const mine=S.posts.filter(x=>x.date==d&&x.accountId==a.id);
+    let need=m-mine.length;
+    for(const h of HORAS.slice(-m)){
+      if(need<=0)break;
+      const hh=String(h).padStart(2,'0'),time=hh+':00';
+      if(mine.some(x=>(x.time||'').slice(0,2)==hh)||new Date(d+'T'+time)<=new Date())continue;
+      const p=candidato(a.id,d);if(!p)break;
+      p.stock--;p.updatedAt=Date.now();
+      S.posts.push({id:uid(),date:d,time,accountId:a.id,productId:p.id,status:'planned',updatedAt:Date.now()});
+      n++;need--;
+    }
+    if(need>0)faltan.push(fmt(d)+', '+a.name+': '+(m-need)+' de '+m);
+  }));
+  pickDays.clear();render();save();
+  toast(n+' publicaciones programadas'+(faltan.length?'. Incompleto: '+faltan.join('; '):''));
+}
+
+function planBox(){
+  const dias=Array.from({length:8},(_,i)=>{const d=new Date();d.setDate(d.getDate()+i);return d});
+  return `<div class="box" style="margin:0 0 14px"><h2>Programar días</h2>
+  <div class="row">${dias.map(d=>{const k=ymd(d);return `<label style="display:flex;gap:4px;align-items:center;margin:0"><input type="checkbox" style="width:auto" data-day="${k}" ${pickDays.has(k)?'checked':''}>${d.toLocaleDateString('es',{weekday:'short',day:'numeric'})}</label>`}).join('')}</div>
+  <div class="row"><button class="p" type="button" data-act="plan">Programar</button></div>
+  <details><summary>Videos por cuenta</summary>${S.accounts.map(a=>`<label>${esc(a.name)}: videos el ${fmt(a.from||INICIO)} (sube 1 diario hasta 20)<input type="number" min="0" max="20" data-base="${a.id}" value="${baseDe(a)}" style="max-width:100px"></label>`).join('')}</details></div>`;
+}
+
+function linksBox(p){
+  return `<div style="margin:6px 0">${gone(p)&&!p.off?'<span class="tag-off">No disponible</span>':''}${(p.links||[]).map((l,i)=>`<div class="row" style="margin:4px 0"><a href="${esc(l.url)}" target="_blank" rel="noopener" style="${l.out?'text-decoration:line-through':''}">Link ${i+1}</a><button class="sm" type="button" data-act="linkout" data-p="${p.id}" data-i="${i}">${l.out?'Ya hay stock':'Agotado'}</button><button class="sm" type="button" data-act="linkdel" data-p="${p.id}" data-i="${i}">Quitar</button></div>`).join('')}
+  <div class="row" style="margin:4px 0"><input type="url" id="ln-${p.id}" placeholder="Pega el link" aria-label="Nuevo link" style="flex:1;min-width:0"><button class="sm" type="button" data-act="linkadd" data-p="${p.id}">Agregar</button></div></div>`;
+}
+
+function reemplazar(p){
+  const now=new Date();
+  const pend=S.posts.filter(x=>x.productId==p.id&&x.status=='planned'&&new Date(x.date+'T'+x.time)>now);
+  if(!pend.length)return;
+  ask('«'+p.name+'» quedó sin stock. ¿Reemplazar sus '+pend.length+' publicaciones pendientes? Si ya las programaste en TikTok, cámbialas también allá.',()=>{
+    pend.forEach(x=>{
+      const q=candidato(x.accountId,x.date);p.stock++;
+      if(q){q.stock--;q.updatedAt=Date.now();x.productId=q.id;x.updatedAt=Date.now()}
+      else{S.deletedIds=[...(S.deletedIds||[]),x.id];S.posts=S.posts.filter(y=>y.id!=x.id)}
+    });
+    p.updatedAt=Date.now();render();save();toast('Publicaciones actualizadas');
+  });
+}
 
 function render(){
   const errAlert=cloudErr?`<div class="alert"><b>Sin sincronizar con Firebase:</b> ${esc(cloudErr)}. Verifica que Firestore esté creado en modo de prueba o revisa las reglas de Firestore.</div>`:'';
@@ -341,7 +411,7 @@ function vCal(){
     body=timeGrid(days,td,byTime);
     title=cv=='day'?cap(cur.toLocaleDateString('es',{weekday:'long',day:'numeric',month:'long',year:'numeric'})):days[0].toLocaleDateString('es',{day:'numeric',month:'short'})+' – '+days[days.length-1].toLocaleDateString('es',{day:'numeric',month:'short',year:'numeric'});
   }
-  return `<div class="rec-panel">${recBox()}</div>
+  return `${planBox()}<div class="rec-panel">${recBox()}</div>
   <div class="bar cal-top">
     <button class="p" data-act="new" data-date="${td}">+ Crear</button>
     <button data-act="mon" data-d="0">Hoy</button>
@@ -415,7 +485,7 @@ function recBox(){
 }
 
 function vProd(){
-  const offN=S.products.filter(p=>p.off).length,list=prodTab==='off'?S.products.filter(p=>p.off):S.products;
+  const offN=S.products.filter(gone).length,list=prodTab==='off'?S.products.filter(gone):S.products;
   return `${recBox()}<div class="box" id="addprod" style="margin-bottom:14px"><h2>Nuevo producto</h2>
     <input name="n" placeholder="Nombre del producto" style="width:100%">
     <label>¿Cuántos videos tienes ya grabados de este producto?<input type="number" name="t" min="0" value="0" inputmode="numeric" style="max-width:160px"></label>
@@ -424,7 +494,7 @@ function vProd(){
   ${list.length?'':(prodTab==='off'?'<div class="box mut">No tienes productos marcados como no disponibles. Los marcas con el botón “No disponible” de Siguiente a publicar.</div>':'<div class="box mut">Aún no hay productos. Agrega el primero arriba.</div>')}
   <div class="cards">${list.map(p=>{const f=free(p);return `<div class="box"${p.off?' style="border-style:dashed"':''}><div class="bar" style="margin:0">${editName==p.id?`<input type="text" id="name-in" value="${esc(p.name)}" aria-label="Nombre del producto" style="flex:1 1 140px;min-width:0;padding:3px 8px"><div style="display:flex;gap:4px"><button class="p sm" type="button" data-act="savename" data-p="${p.id}">Guardar</button><button type="button" class="sm" data-act="cancelname">Cancelar</button></div>`:`<h2 style="margin:0">${esc(p.name)}</h2><div style="margin-left:auto;display:flex;gap:4px"><button type="button" class="sm" data-act="editname" data-p="${p.id}" title="Editar nombre" aria-label="Editar nombre">✎</button><button type="button" class="d sm" data-act="delprod" data-id="${p.id}" title="Eliminar producto" aria-label="Eliminar producto">✕</button></div>`}</div>
     ${p.off?`<div class="row" style="margin:4px 0"><span class="tag-off">No disponible</span><button type="button" class="p sm" data-act="enableprod" data-p="${p.id}">Habilitar</button></div>`:''}<div class="row" style="margin:4px 0">${editProd==p.id?`<input type="number" id="stock-in" min="0" value="${f}" style="width:90px;padding:3px 8px" aria-label="Videos disponibles"><button class="p sm" type="button" data-act="savestock" data-p="${p.id}">Guardar</button><button type="button" class="sm" data-act="cancelstock">Cancelar</button>`:`<span style="font-weight:700;${band(f)=='r'?'color:var(--warn)':''}">${f} ${f==1?'video disponible':'videos disponibles'}</span><button type="button" class="sm" data-act="editstock" data-p="${p.id}">Editar</button>`}</div>
-    <div class="mut">Publicado ${count(p.id,0,'done')} veces, programado ${count(p.id,0,'planned')}</div></div>`}).join('')}</div>`;
+    ${linksBox(p)}<div class="mut">Publicado ${count(p.id,0,'done')} veces, programado ${count(p.id,0,'planned')}</div></div>`}).join('')}</div>`;
 }
 
 const band=n=>n>=21?'g':n>=6?'y':'r';
@@ -467,11 +537,17 @@ function openPost(post,date,aid,pid,time){
   if(post)$('#f-prod').value=post.productId;
   else{const s=suggest()[0];$('#f-prod').value=pid||(s?s.p.id:S.products[0].id)}
   $('#f-st').value=post?post.status:'planned';
+  const lk=()=>{const l=link(prod($('#f-prod').value)||{}),el=$('#f-link');el.hidden=!l;if(l)el.href=l.url};
+  $('#f-prod').onchange=lk;lk();
   $('#f-del').style.display=post?'':'none';
   $('#dlg').showModal();
 }
 
 const A={
+  plan:programar,
+  linkadd:t=>{const p=prod(t.dataset.p),url=$('#ln-'+p.id).value.trim();if(!/^https?:\/\//i.test(url)){toast('Pega un link que empiece con https://');return}p.links=[...(p.links||[]),{url}];p.updatedAt=Date.now();render();save();toast('Link agregado')},
+  linkout:t=>{const p=prod(t.dataset.p),l=p.links[t.dataset.i];l.out=!l.out;p.updatedAt=Date.now();render();save();if(l.out&&gone(p))reemplazar(p)},
+  linkdel:t=>{const p=prod(t.dataset.p);ask('¿Quitar este link?',()=>{p.links.splice(t.dataset.i,1);p.updatedAt=Date.now();render();save()})},
   savepost:()=>{
     const d={date:$('#f-date').value,time:$('#f-time').value||'12:00',accountId:$('#f-acc').value,productId:$('#f-prod').value,status:$('#f-st').value};
     if(!d.date||!d.accountId||!d.productId){toast('Completa fecha, cuenta y producto');return}
@@ -535,7 +611,10 @@ const A={
 
 document.addEventListener('click',e=>{const t=e.target.closest('[data-act]');if(t&&A[t.dataset.act])A[t.dataset.act](t)});
 document.addEventListener('keydown',e=>{if(e.target.id=='name-in'){if(e.key=='Enter'){$('[data-act=savename]').click();return}if(e.key=='Escape'){A.cancelname();return}}if(e.target.id=='acc-name-in'){if(e.key=='Enter'){$('[data-act=saveaccname]').click();return}if(e.key=='Escape'){A.cancelaccname();return}}if(e.key=='Enter'&&e.target.id=='stock-in'){$('[data-act=savestock]').click();return}if(e.key=='Escape'&&e.target.id=='stock-in'){A.cancelstock();return}if(e.key=='Enter'&&e.target.name=='n'){const b=e.target.closest('#addprod,#addacc')?.querySelector('button[data-act]');if(b)b.click()}});
-document.addEventListener('change',e=>{const i=e.target.id;if(i=='rec-acc')recAcc=e.target.value;else if(i=='rec-date')recDate=e.target.value;else if(i=='rec-time')recTime=e.target.value});
+document.addEventListener('change',e=>{const i=e.target.id,d=e.target.dataset;
+  if(d.day){e.target.checked?pickDays.add(d.day):pickDays.delete(d.day)}
+  if(d.base){const a=acc(d.base);a.base=Math.max(0,Math.min(20,parseInt(e.target.value)||0));a.from=a.from||INICIO;a.updatedAt=Date.now();save()}
+if(i=='rec-acc')recAcc=e.target.value;else if(i=='rec-date')recDate=e.target.value;else if(i=='rec-time')recTime=e.target.value});
 
 $('#file').addEventListener('change',e=>{
   const f=e.target.files[0];if(!f)return;
@@ -588,7 +667,7 @@ function autoPublish(){
 setInterval(autoPublish,15000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)autoPublish()});
 
-onSnapshot(cloudDoc, snap => {
+const escuchar=()=>onSnapshot(cloudDoc, snap => {
   cloudReady=true;
   cloudErr='';
   if(pendingPush>0)return;
@@ -627,6 +706,23 @@ onSnapshot(cloudDoc, snap => {
   cloudErr=err.message||String(err);
   setSyncUI('err','Error de nube');
   render();
+});
+
+const auth=getAuth(app);let parar=null;
+const entrar=async()=>{
+  const u=$('#l-user').value.trim().toLowerCase();
+  try{$('#l-err').textContent='';await signInWithEmailAndPassword(auth,u+'@gestor.app',$('#l-pass').value);$('#l-pass').value=''}
+  catch(e){$('#l-err').textContent='No se pudo entrar. Revisa usuario, contraseña e internet.'}
+};
+$('#l-go').onclick=entrar;
+$('#l-pass').onkeydown=e=>{if(e.key=='Enter')entrar()};
+$('#l-out').onclick=()=>signOut(auth);
+const bloquear=si=>{$('#login').style.display=si?'flex':'none';document.querySelector('header').inert=si;document.querySelector('main').inert=si};
+bloquear(true);
+onAuthStateChanged(auth,user=>{
+  bloquear(!user);
+  if(user&&!parar)parar=escuchar();
+  if(!user&&parar){parar();parar=null;cloudReady=false}
 });
 
 autoPublish();
