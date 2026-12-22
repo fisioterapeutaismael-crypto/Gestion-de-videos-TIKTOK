@@ -329,6 +329,11 @@ const catDe=p=>{
   return t?t.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/s$/,''):'#'+p.id;
 };
 const tope=()=>S.cap||3;
+const PREF=[['temp','Temporada'],['own','Propios']];
+const pref=k=>(S.pref||{})[k]||{on:false,n:3};
+const esPref=p=>!!p&&PREF.some(([k])=>p[k]&&pref(k).on);
+const prefBox=()=>`<div style="margin:8px 0"><b>Preferentes</b>${PREF.map(([k,t])=>`<div class="row" style="margin:4px 0"><label style="display:flex;gap:4px;align-items:center;margin:0"><input type="checkbox" style="width:auto" data-pon="${k}" ${pref(k).on?'checked':''}>${t} (${S.products.filter(p=>p[k]).length})</label><input type="number" min="0" max="20" data-pn="${k}" value="${pref(k).n}" aria-label="Videos de ${t} al día por cuenta" style="max-width:80px"><span class="mut">al día por cuenta</span></div>`).join('')}</div>`;
+const flags=p=>`<div class="row" style="margin:4px 0">${PREF.map(([k,t])=>`<label style="display:flex;gap:4px;align-items:center;margin:0"><input type="checkbox" style="width:auto" data-flag="${k}" data-p="${p.id}" ${p[k]?'checked':''}>${t==='Propios'?'Propio':t}</label>`).join('')}</div>`;
 const clave=t=>catDe({cat:t,name:''});
 const cats=()=>{const m=new Map();[...(S.cats||[]),...S.products.map(p=>p.cat)].forEach(t=>{if(t&&!m.has(clave(t)))m.set(clave(t),t)});return [...m].sort((a,b)=>a[1].localeCompare(b[1]))};
 const catBox=p=>`<label>Categoría<select data-cat="${p.id}"><option value="">Sin categoría</option>${cats().map(([k,t])=>`<option value="${esc(t)}" ${p.cat&&clave(p.cat)==k?'selected':''}>${esc(t)}</option>`).join('')}</select></label>${p.cat?'':`<div class="row" style="margin:4px 0"><input id="nc-${p.id}" placeholder="Nueva categoría" aria-label="Nueva categoría" style="flex:1;min-width:0"><button class="sm" type="button" data-act="catnew" data-p="${p.id}">Crear y asignar</button></div>`}`;
@@ -336,15 +341,21 @@ const addCat=n=>{const t=cats().find(c=>c[0]==clave(n))?.[1]||n;S.cats=[...new S
 let editCat=null;
 function vCats(){
   return `<div class="box" style="margin-bottom:14px"><h2>Nueva categoría</h2><div class="row"><input id="nc-tab" placeholder="Nombre de la categoría" aria-label="Nombre de la categoría"><button class="p" type="button" data-act="catadd">Agregar categoría</button></div></div>
-  <div class="cards">${cats().map(([k,t])=>{const l=S.products.filter(p=>p.cat&&clave(p.cat)==k);return `<div class="box">${editCat==k?`<div class="row"><input id="cat-in" value="${esc(t)}" aria-label="Nombre de la categoría" style="flex:1;min-width:0"><button class="p sm" type="button" data-act="catsave" data-c="${esc(k)}">Guardar</button><button class="sm" type="button" data-act="catcancel">Cancelar</button></div>`:`<h2>${esc(t)} (${l.length})</h2>`}<div class="mut">${l.map(p=>esc(p.name)).join(', ')||'Sin productos todavía'}</div><button class="d sm" type="button" data-act="catdel" data-c="${esc(k)}">Eliminar</button> <button class="sm" type="button" data-act="catedit" data-c="${esc(k)}">Editar nombre</button></div>`}).join('')||'<div class="box mut">Aún no hay categorías.</div>'}</div>`;
+  <div class="cards">${PREF.map(([k,t])=>`<div class="box"><h2>Preferentes: ${t} (${S.products.filter(p=>p[k]).length})</h2><div class="mut">${S.products.filter(p=>p[k]).map(p=>esc(p.name)).join(', ')||'Márcalos en Mis productos'}</div></div>`).join('')}${cats().map(([k,t])=>{const l=S.products.filter(p=>p.cat&&clave(p.cat)==k);return `<div class="box">${editCat==k?`<div class="row"><input id="cat-in" value="${esc(t)}" aria-label="Nombre de la categoría" style="flex:1;min-width:0"><button class="p sm" type="button" data-act="catsave" data-c="${esc(k)}">Guardar</button><button class="sm" type="button" data-act="catcancel">Cancelar</button></div>`:`<h2>${esc(t)} (${l.length})</h2>`}<div class="mut">${l.map(p=>esc(p.name)).join(', ')||'Sin productos todavía'}</div><button class="d sm" type="button" data-act="catdel" data-c="${esc(k)}">Eliminar</button> <button class="sm" type="button" data-act="catedit" data-c="${esc(k)}">Editar nombre</button></div>`}).join('')||'<div class="box mut">Aún no hay categorías.</div>'}</div>`;
 }
 function candidato(aid,d,time,skip){
   const dia=S.posts.filter(x=>x.accountId==aid&&x.date==d&&x!==skip&&prod(x.productId));
   const h=+(time||'0').slice(0,2);
-  const n=c=>dia.filter(x=>catDe(prod(x.productId))==c).length;
+  const n=c=>dia.filter(x=>!esPref(prod(x.productId))&&catDe(prod(x.productId))==c).length;
   const junto=c=>dia.some(x=>Math.abs(+x.time.slice(0,2)-h)==1&&catDe(prod(x.productId))==c);
   const libres=suggest().map(c=>c.p).filter(p=>!dia.some(x=>x.productId==p.id));
-  const bajo=libres.filter(p=>n(catDe(p))<tope());
+  const cerca=dia.some(x=>Math.abs(+x.time.slice(0,2)-h)==1&&esPref(prod(x.productId)));
+  if(!cerca)for(const [k] of PREF){
+    if(!pref(k).on||dia.filter(x=>prod(x.productId)[k]).length>=pref(k).n)continue;
+    const q=libres.find(p=>p[k]&&!junto(catDe(p)))||libres.find(p=>p[k]);
+    if(q)return q;
+  }
+  const bajo=libres.filter(p=>!esPref(p)&&n(catDe(p))<tope());
   return bajo.find(p=>!junto(catDe(p)))||bajo[0]||libres.sort((x,y)=>n(catDe(x))-n(catDe(y)))[0];
 }
 
@@ -376,11 +387,12 @@ function planBox(){
   <div class="row">${dias.map(d=>{const k=ymd(d);return `<label style="display:flex;gap:4px;align-items:center;margin:0"><input type="checkbox" style="width:auto" data-day="${k}" ${pickDays.has(k)?'checked':''}>${d.toLocaleDateString('es',{weekday:'short',day:'numeric'})}</label>`}).join('')}</div>
   <div class="row"><button class="p" type="button" data-act="plan">Programar</button><button class="d" type="button" data-act="unplan">Borrar programadas</button></div>
   <label>Máximo de la misma categoría por cuenta al día<input type="number" min="1" max="20" data-cap="1" value="${tope()}" style="max-width:100px"></label>
+  ${prefBox()}
   <details><summary>Videos por cuenta</summary>${S.accounts.map(a=>`<label>${esc(a.name)}: videos el ${fmt(a.from||INICIO)} (sube 1 diario hasta 20)<input type="number" min="0" max="20" data-base="${a.id}" value="${baseDe(a)}" style="max-width:100px"></label>`).join('')}</details></div>`;
 }
 
 function linksBox(p){
-  return `<div style="margin:6px 0">${catBox(p)}${gone(p)&&!p.off?'<span class="tag-off">No disponible</span>':''}${(p.links||[]).map((l,i)=>`<div class="row" style="margin:4px 0"><a href="${esc(l.url)}" target="_blank" rel="noopener" style="${l.out?'text-decoration:line-through':''}">Link ${i+1}</a><button class="sm" type="button" data-act="linkout" data-p="${p.id}" data-i="${i}">${l.out?'Ya hay stock':'Agotado'}</button><button class="sm" type="button" data-act="linkdel" data-p="${p.id}" data-i="${i}">Quitar</button></div>`).join('')}
+  return `<div style="margin:6px 0">${catBox(p)}${flags(p)}${gone(p)&&!p.off?'<span class="tag-off">No disponible</span>':''}${(p.links||[]).map((l,i)=>`<div class="row" style="margin:4px 0"><a href="${esc(l.url)}" target="_blank" rel="noopener" style="${l.out?'text-decoration:line-through':''}">Link ${i+1}</a><button class="sm" type="button" data-act="linkout" data-p="${p.id}" data-i="${i}">${l.out?'Ya hay stock':'Agotado'}</button><button class="sm" type="button" data-act="linkdel" data-p="${p.id}" data-i="${i}">Quitar</button></div>`).join('')}
   <div class="row" style="margin:4px 0"><input type="url" id="ln-${p.id}" placeholder="Pega el link" aria-label="Nuevo link" style="flex:1;min-width:0"><button class="sm" type="button" data-act="linkadd" data-p="${p.id}">Agregar</button></div></div>`;
 }
 
@@ -662,6 +674,8 @@ const A={
 document.addEventListener('click',e=>{const t=e.target.closest('[data-act]');if(t&&A[t.dataset.act])A[t.dataset.act](t)});
 document.addEventListener('keydown',e=>{if(e.target.id=='name-in'){if(e.key=='Enter'){$('[data-act=savename]').click();return}if(e.key=='Escape'){A.cancelname();return}}if(e.target.id=='acc-name-in'){if(e.key=='Enter'){$('[data-act=saveaccname]').click();return}if(e.key=='Escape'){A.cancelaccname();return}}if(e.key=='Enter'&&e.target.id=='stock-in'){$('[data-act=savestock]').click();return}if(e.key=='Escape'&&e.target.id=='stock-in'){A.cancelstock();return}if(e.key=='Enter'&&e.target.name=='n'){const b=e.target.closest('#addprod,#addacc')?.querySelector('button[data-act]');if(b)b.click()}});
 document.addEventListener('change',e=>{const i=e.target.id,d=e.target.dataset;
+  if(d.flag){const q=prod(d.p);q[d.flag]=e.target.checked;q.updatedAt=Date.now();save()}
+  if(d.pon||d.pn){const k=d.pon||d.pn,v={...pref(k)};if(d.pon)v.on=e.target.checked;else v.n=Math.max(0,parseInt(e.target.value)||0);S.pref={...S.pref,[k]:v};save()}
   if(d.cap){S.cap=Math.max(1,parseInt(e.target.value)||3);save()}
   if(d.cat){const p=prod(d.cat);p.cat=e.target.value;p.updatedAt=Date.now();e.target.blur();render();save();toast('Categoría guardada')}
   if(d.day){e.target.checked?pickDays.add(d.day):pickDays.delete(d.day)}
