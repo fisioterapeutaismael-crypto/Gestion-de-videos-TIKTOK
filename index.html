@@ -324,7 +324,20 @@ const gone=p=>p.off||!!(p.links&&p.links.length&&p.links.every(l=>l.out));
 const link=p=>(p.links||[]).find(l=>!l.out);
 const baseDe=a=>a.base??(/ñeco/i.test(a.name)?20:14);
 const meta=(a,d)=>Math.max(0,Math.min(20,baseDe(a)+Math.round((Date.parse(d)-Date.parse(a.from||INICIO))/864e5)));
-const candidato=(aid,d)=>suggest().find(c=>!S.posts.some(x=>x.productId==c.p.id&&x.accountId==aid&&x.date==d))?.p;
+const catDe=p=>{
+  const t=(p.cat||'').trim()||(p.name.split(/\s+/).find(w=>!/^(set|kit|par|de|\d+)$/i.test(w))||p.name);
+  return t.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/s$/,'');
+};
+const tope=()=>S.cap||3;
+function candidato(aid,d,time,skip){
+  const dia=S.posts.filter(x=>x.accountId==aid&&x.date==d&&x!==skip&&prod(x.productId));
+  const h=+(time||'0').slice(0,2);
+  const n=c=>dia.filter(x=>catDe(prod(x.productId))==c).length;
+  const junto=c=>dia.some(x=>Math.abs(+x.time.slice(0,2)-h)==1&&catDe(prod(x.productId))==c);
+  const libres=suggest().map(c=>c.p).filter(p=>!dia.some(x=>x.productId==p.id));
+  const bajo=libres.filter(p=>n(catDe(p))<tope());
+  return bajo.find(p=>!junto(catDe(p)))||bajo[0]||libres.sort((x,y)=>n(catDe(x))-n(catDe(y)))[0];
+}
 
 function programar(){
   if(!pickDays.size){toast('Marca al menos un día');return}
@@ -337,7 +350,7 @@ function programar(){
       if(need<=0)break;
       const hh=String(h).padStart(2,'0'),time=hh+':00';
       if(mine.some(x=>(x.time||'').slice(0,2)==hh)||new Date(d+'T'+time)<=new Date())continue;
-      const p=candidato(a.id,d);if(!p)break;
+      const p=candidato(a.id,d,time);if(!p)break;
       p.stock--;p.updatedAt=Date.now();
       S.posts.push({id:uid(),date:d,time,accountId:a.id,productId:p.id,status:'planned',updatedAt:Date.now()});
       n++;need--;
@@ -352,12 +365,13 @@ function planBox(){
   const dias=Array.from({length:8},(_,i)=>{const d=new Date();d.setDate(d.getDate()+i);return d});
   return `<div class="box" style="margin:0 0 14px"><h2>Programar días</h2>
   <div class="row">${dias.map(d=>{const k=ymd(d);return `<label style="display:flex;gap:4px;align-items:center;margin:0"><input type="checkbox" style="width:auto" data-day="${k}" ${pickDays.has(k)?'checked':''}>${d.toLocaleDateString('es',{weekday:'short',day:'numeric'})}</label>`}).join('')}</div>
-  <div class="row"><button class="p" type="button" data-act="plan">Programar</button></div>
+  <div class="row"><button class="p" type="button" data-act="plan">Programar</button><button class="d" type="button" data-act="unplan">Borrar programadas</button></div>
+  <label>Máximo de la misma categoría por cuenta al día<input type="number" min="1" max="20" data-cap="1" value="${tope()}" style="max-width:100px"></label>
   <details><summary>Videos por cuenta</summary>${S.accounts.map(a=>`<label>${esc(a.name)}: videos el ${fmt(a.from||INICIO)} (sube 1 diario hasta 20)<input type="number" min="0" max="20" data-base="${a.id}" value="${baseDe(a)}" style="max-width:100px"></label>`).join('')}</details></div>`;
 }
 
 function linksBox(p){
-  return `<div style="margin:6px 0">${gone(p)&&!p.off?'<span class="tag-off">No disponible</span>':''}${(p.links||[]).map((l,i)=>`<div class="row" style="margin:4px 0"><a href="${esc(l.url)}" target="_blank" rel="noopener" style="${l.out?'text-decoration:line-through':''}">Link ${i+1}</a><button class="sm" type="button" data-act="linkout" data-p="${p.id}" data-i="${i}">${l.out?'Ya hay stock':'Agotado'}</button><button class="sm" type="button" data-act="linkdel" data-p="${p.id}" data-i="${i}">Quitar</button></div>`).join('')}
+  return `<div style="margin:6px 0"><label>Categoría<input data-cat="${p.id}" value="${esc(p.cat||catDe(p))}"></label>${gone(p)&&!p.off?'<span class="tag-off">No disponible</span>':''}${(p.links||[]).map((l,i)=>`<div class="row" style="margin:4px 0"><a href="${esc(l.url)}" target="_blank" rel="noopener" style="${l.out?'text-decoration:line-through':''}">Link ${i+1}</a><button class="sm" type="button" data-act="linkout" data-p="${p.id}" data-i="${i}">${l.out?'Ya hay stock':'Agotado'}</button><button class="sm" type="button" data-act="linkdel" data-p="${p.id}" data-i="${i}">Quitar</button></div>`).join('')}
   <div class="row" style="margin:4px 0"><input type="url" id="ln-${p.id}" placeholder="Pega el link" aria-label="Nuevo link" style="flex:1;min-width:0"><button class="sm" type="button" data-act="linkadd" data-p="${p.id}">Agregar</button></div></div>`;
 }
 
@@ -367,7 +381,7 @@ function reemplazar(p){
   if(!pend.length)return;
   ask('«'+p.name+'» quedó sin stock. ¿Reemplazar sus '+pend.length+' publicaciones pendientes? Si ya las programaste en TikTok, cámbialas también allá.',()=>{
     pend.forEach(x=>{
-      const q=candidato(x.accountId,x.date);p.stock++;
+      const q=candidato(x.accountId,x.date,x.time,x);p.stock++;
       if(q){q.stock--;q.updatedAt=Date.now();x.productId=q.id;x.updatedAt=Date.now()}
       else{S.deletedIds=[...(S.deletedIds||[]),x.id];S.posts=S.posts.filter(y=>y.id!=x.id)}
     });
@@ -545,6 +559,16 @@ function openPost(post,date,aid,pid,time){
 
 const A={
   plan:programar,
+  unplan:()=>{
+    const l=S.posts.filter(x=>pickDays.has(x.date)&&x.status=='planned');
+    if(!l.length){toast('Marca días que tengan publicaciones programadas');return}
+    ask('¿Borrar '+l.length+' publicaciones programadas de: '+[...pickDays].sort().map(fmt).join(', ')+'? Los videos vuelven a estar disponibles.',()=>{
+      l.forEach(x=>{const pr=prod(x.productId);if(pr){pr.stock++;pr.updatedAt=Date.now()}});
+      const ids=new Set(l.map(x=>x.id));
+      S.deletedIds=[...(S.deletedIds||[]),...ids];S.posts=S.posts.filter(x=>!ids.has(x.id));
+      pickDays.clear();render();save();toast(ids.size+' publicaciones borradas');
+    });
+  },
   linkadd:t=>{const p=prod(t.dataset.p),url=$('#ln-'+p.id).value.trim();if(!/^https?:\/\//i.test(url)){toast('Pega un link que empiece con https://');return}p.links=[...(p.links||[]),{url}];p.updatedAt=Date.now();render();save();toast('Link agregado')},
   linkout:t=>{const p=prod(t.dataset.p),l=p.links[t.dataset.i];l.out=!l.out;p.updatedAt=Date.now();render();save();if(l.out&&gone(p))reemplazar(p)},
   linkdel:t=>{const p=prod(t.dataset.p);ask('¿Quitar este link?',()=>{p.links.splice(t.dataset.i,1);p.updatedAt=Date.now();render();save()})},
@@ -612,6 +636,8 @@ const A={
 document.addEventListener('click',e=>{const t=e.target.closest('[data-act]');if(t&&A[t.dataset.act])A[t.dataset.act](t)});
 document.addEventListener('keydown',e=>{if(e.target.id=='name-in'){if(e.key=='Enter'){$('[data-act=savename]').click();return}if(e.key=='Escape'){A.cancelname();return}}if(e.target.id=='acc-name-in'){if(e.key=='Enter'){$('[data-act=saveaccname]').click();return}if(e.key=='Escape'){A.cancelaccname();return}}if(e.key=='Enter'&&e.target.id=='stock-in'){$('[data-act=savestock]').click();return}if(e.key=='Escape'&&e.target.id=='stock-in'){A.cancelstock();return}if(e.key=='Enter'&&e.target.name=='n'){const b=e.target.closest('#addprod,#addacc')?.querySelector('button[data-act]');if(b)b.click()}});
 document.addEventListener('change',e=>{const i=e.target.id,d=e.target.dataset;
+  if(d.cap){S.cap=Math.max(1,parseInt(e.target.value)||3);save()}
+  if(d.cat){const p=prod(d.cat);p.cat=e.target.value.trim();p.updatedAt=Date.now();save();toast('Categoría guardada')}
   if(d.day){e.target.checked?pickDays.add(d.day):pickDays.delete(d.day)}
   if(d.base){const a=acc(d.base);a.base=Math.max(0,Math.min(20,parseInt(e.target.value)||0));a.from=a.from||INICIO;a.updatedAt=Date.now();save()}
 if(i=='rec-acc')recAcc=e.target.value;else if(i=='rec-date')recDate=e.target.value;else if(i=='rec-time')recTime=e.target.value});
