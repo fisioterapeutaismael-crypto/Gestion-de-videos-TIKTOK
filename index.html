@@ -325,13 +325,13 @@ const link=p=>(p.links||[]).find(l=>!l.out);
 const baseDe=a=>a.base??(/ñeco/i.test(a.name)?20:14);
 const meta=(a,d)=>Math.max(0,Math.min(20,baseDe(a)+Math.round((Date.parse(d)-Date.parse(a.from||INICIO))/864e5)));
 const catDe=p=>{
-  const t=(p.cat||'').trim()||(p.name.split(/\s+/).find(w=>!/^(set|kit|par|de|\d+)$/i.test(w))||p.name);
-  return t.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/s$/,'');
+  const t=(p.cat||'').trim();
+  return t?t.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/s$/,''):'#'+p.id;
 };
 const tope=()=>S.cap||3;
 const clave=t=>catDe({cat:t,name:''});
 const cats=()=>{const m=new Map();[...(S.cats||[]),...S.products.map(p=>p.cat)].forEach(t=>{if(t&&!m.has(clave(t)))m.set(clave(t),t)});return [...m].sort((a,b)=>a[1].localeCompare(b[1]))};
-const catBox=p=>`<label>Categoría<select data-cat="${p.id}"><option value="">Automática (${esc(catDe({name:p.name}))})</option>${cats().map(([k,t])=>`<option value="${esc(t)}" ${p.cat&&clave(p.cat)==k?'selected':''}>${esc(t)}</option>`).join('')}</select></label><div class="row" style="margin:4px 0"><input id="nc-${p.id}" placeholder="Nueva categoría" aria-label="Nueva categoría" style="flex:1;min-width:0"><button class="sm" type="button" data-act="catnew" data-p="${p.id}">Crear y asignar</button></div>`;
+const catBox=p=>`<label>Categoría<select data-cat="${p.id}"><option value="">Sin categoría</option>${cats().map(([k,t])=>`<option value="${esc(t)}" ${p.cat&&clave(p.cat)==k?'selected':''}>${esc(t)}</option>`).join('')}</select></label>${p.cat?'':`<div class="row" style="margin:4px 0"><input id="nc-${p.id}" placeholder="Nueva categoría" aria-label="Nueva categoría" style="flex:1;min-width:0"><button class="sm" type="button" data-act="catnew" data-p="${p.id}">Crear y asignar</button></div>`}`;
 const addCat=n=>{const t=cats().find(c=>c[0]==clave(n))?.[1]||n;S.cats=[...new Set([...(S.cats||[]),t])];return t};
 function vCats(){
   return `<div class="box" style="margin-bottom:14px"><h2>Nueva categoría</h2><div class="row"><input id="nc-tab" placeholder="Nombre de la categoría" aria-label="Nombre de la categoría"><button class="p" type="button" data-act="catadd">Agregar categoría</button></div></div>
@@ -570,7 +570,7 @@ const A={
   plan:programar,
   catnew:t=>{const p=prod(t.dataset.p),n=$('#nc-'+p.id).value.trim();if(!n){toast('Escribe el nombre de la categoría');return}p.cat=addCat(n);p.updatedAt=Date.now();render();save();toast('«'+p.name+'» quedó en '+p.cat)},
   catadd:()=>{const n=$('#nc-tab').value.trim();if(!n){toast('Escribe el nombre de la categoría');return}addCat(n);render();save();toast('Categoría agregada')},
-  catdel:t=>ask('¿Eliminar la categoría? Sus productos vuelven a la automática.',()=>{const k=t.dataset.c;S.cats=(S.cats||[]).filter(c=>clave(c)!=k);S.products.forEach(p=>{if(p.cat&&clave(p.cat)==k){p.cat='';p.updatedAt=Date.now()}});render();save()}),
+  catdel:t=>ask('¿Eliminar la categoría? Sus productos quedan sin categoría.',()=>{const k=t.dataset.c;S.cats=(S.cats||[]).filter(c=>clave(c)!=k);S.products.forEach(p=>{if(p.cat&&clave(p.cat)==k){p.cat='';p.updatedAt=Date.now()}});render();save()}),
   unplan:()=>{
     const l=S.posts.filter(x=>pickDays.has(x.date)&&x.status=='planned');
     if(!l.length){toast('Marca días que tengan publicaciones programadas');return}
@@ -649,7 +649,7 @@ document.addEventListener('click',e=>{const t=e.target.closest('[data-act]');if(
 document.addEventListener('keydown',e=>{if(e.target.id=='name-in'){if(e.key=='Enter'){$('[data-act=savename]').click();return}if(e.key=='Escape'){A.cancelname();return}}if(e.target.id=='acc-name-in'){if(e.key=='Enter'){$('[data-act=saveaccname]').click();return}if(e.key=='Escape'){A.cancelaccname();return}}if(e.key=='Enter'&&e.target.id=='stock-in'){$('[data-act=savestock]').click();return}if(e.key=='Escape'&&e.target.id=='stock-in'){A.cancelstock();return}if(e.key=='Enter'&&e.target.name=='n'){const b=e.target.closest('#addprod,#addacc')?.querySelector('button[data-act]');if(b)b.click()}});
 document.addEventListener('change',e=>{const i=e.target.id,d=e.target.dataset;
   if(d.cap){S.cap=Math.max(1,parseInt(e.target.value)||3);save()}
-  if(d.cat){const p=prod(d.cat);p.cat=e.target.value;p.updatedAt=Date.now();save();toast('Categoría guardada')}
+  if(d.cat){const p=prod(d.cat);p.cat=e.target.value;p.updatedAt=Date.now();e.target.blur();render();save();toast('Categoría guardada')}
   if(d.day){e.target.checked?pickDays.add(d.day):pickDays.delete(d.day)}
   if(d.base){const a=acc(d.base);a.base=Math.max(0,Math.min(20,parseInt(e.target.value)||0));a.from=a.from||INICIO;a.updatedAt=Date.now();save()}
 if(i=='rec-acc')recAcc=e.target.value;else if(i=='rec-date')recDate=e.target.value;else if(i=='rec-time')recTime=e.target.value});
