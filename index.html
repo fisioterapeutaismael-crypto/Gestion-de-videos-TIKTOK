@@ -333,9 +333,10 @@ const clave=t=>catDe({cat:t,name:''});
 const cats=()=>{const m=new Map();[...(S.cats||[]),...S.products.map(p=>p.cat)].forEach(t=>{if(t&&!m.has(clave(t)))m.set(clave(t),t)});return [...m].sort((a,b)=>a[1].localeCompare(b[1]))};
 const catBox=p=>`<label>Categoría<select data-cat="${p.id}"><option value="">Sin categoría</option>${cats().map(([k,t])=>`<option value="${esc(t)}" ${p.cat&&clave(p.cat)==k?'selected':''}>${esc(t)}</option>`).join('')}</select></label>${p.cat?'':`<div class="row" style="margin:4px 0"><input id="nc-${p.id}" placeholder="Nueva categoría" aria-label="Nueva categoría" style="flex:1;min-width:0"><button class="sm" type="button" data-act="catnew" data-p="${p.id}">Crear y asignar</button></div>`}`;
 const addCat=n=>{const t=cats().find(c=>c[0]==clave(n))?.[1]||n;S.cats=[...new Set([...(S.cats||[]),t])];return t};
+let editCat=null;
 function vCats(){
   return `<div class="box" style="margin-bottom:14px"><h2>Nueva categoría</h2><div class="row"><input id="nc-tab" placeholder="Nombre de la categoría" aria-label="Nombre de la categoría"><button class="p" type="button" data-act="catadd">Agregar categoría</button></div></div>
-  <div class="cards">${cats().map(([k,t])=>{const l=S.products.filter(p=>p.cat&&clave(p.cat)==k);return `<div class="box"><h2>${esc(t)} (${l.length})</h2><div class="mut">${l.map(p=>esc(p.name)).join(', ')||'Sin productos todavía'}</div><button class="d sm" type="button" data-act="catdel" data-c="${esc(k)}">Eliminar</button></div>`}).join('')||'<div class="box mut">Aún no hay categorías.</div>'}</div>`;
+  <div class="cards">${cats().map(([k,t])=>{const l=S.products.filter(p=>p.cat&&clave(p.cat)==k);return `<div class="box">${editCat==k?`<div class="row"><input id="cat-in" value="${esc(t)}" aria-label="Nombre de la categoría" style="flex:1;min-width:0"><button class="p sm" type="button" data-act="catsave" data-c="${esc(k)}">Guardar</button><button class="sm" type="button" data-act="catcancel">Cancelar</button></div>`:`<h2>${esc(t)} (${l.length})</h2>`}<div class="mut">${l.map(p=>esc(p.name)).join(', ')||'Sin productos todavía'}</div><button class="d sm" type="button" data-act="catdel" data-c="${esc(k)}">Eliminar</button> <button class="sm" type="button" data-act="catedit" data-c="${esc(k)}">Editar nombre</button></div>`}).join('')||'<div class="box mut">Aún no hay categorías.</div>'}</div>`;
 }
 function candidato(aid,d,time,skip){
   const dia=S.posts.filter(x=>x.accountId==aid&&x.date==d&&x!==skip&&prod(x.productId));
@@ -568,6 +569,19 @@ function openPost(post,date,aid,pid,time){
 
 const A={
   plan:programar,
+  catedit:t=>{editCat=t.dataset.c;render();$('#cat-in').focus()},
+  catcancel:()=>{editCat=null;render()},
+  catsave:t=>{
+    const k=t.dataset.c,n=$('#cat-in').value.trim();
+    if(!n){toast('Escribe el nombre de la categoría');return}
+    const otra=clave(n)!=k&&cats().find(c=>c[0]==clave(n)),nom=otra?otra[1]:n;
+    const aplicar=()=>{
+      S.products.forEach(p=>{if(p.cat&&clave(p.cat)==k){p.cat=nom;p.updatedAt=Date.now()}});
+      S.cats=[...new Set([...(S.cats||[]).filter(c=>clave(c)!=k&&clave(c)!=clave(nom)),nom])];
+      editCat=null;render();save();toast('Categoría actualizada');
+    };
+    otra?ask('Ya existe «'+nom+'». ¿Unir las dos categorías?',aplicar):aplicar();
+  },
   catnew:t=>{const p=prod(t.dataset.p),n=$('#nc-'+p.id).value.trim();if(!n){toast('Escribe el nombre de la categoría');return}p.cat=addCat(n);p.updatedAt=Date.now();render();save();toast('«'+p.name+'» quedó en '+p.cat)},
   catadd:()=>{const n=$('#nc-tab').value.trim();if(!n){toast('Escribe el nombre de la categoría');return}addCat(n);render();save();toast('Categoría agregada')},
   catdel:t=>ask('¿Eliminar la categoría? Sus productos quedan sin categoría.',()=>{const k=t.dataset.c;S.cats=(S.cats||[]).filter(c=>clave(c)!=k);S.products.forEach(p=>{if(p.cat&&clave(p.cat)==k){p.cat='';p.updatedAt=Date.now()}});render();save()}),
